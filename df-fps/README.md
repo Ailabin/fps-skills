@@ -37,3 +37,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ".\scripts\clean_cache.ps1" 
 2. `%LOCALAPPDATA%\D3DSCache`（仅清理内部文件，保留目录）
 3. `%LOCALAPPDATA%\NVIDIA\DXCache`（仅清理内部文件，保留目录）
 4. `%USERPROFILE%\AppData\LocalLow\NVIDIA\DXCache`（仅清理内部文件，保留目录）
+
+## 清完缓存必做：添加启动指令并重新预热着色器
+
+清理完成后，请先在对应启动器中添加完整预热启动指令 **`-dx12 -WarmAllPSOWhenLaunch`**：
+
+- **官方三角洲启动器**：右上角 **「用户」→「设置」→「启动命令行」** 添加 `-dx12 -WarmAllPSOWhenLaunch`
+- **WeGame**：右下角 **「三个点（…）」→「助手设置」→「启动命令行」** 添加 `-dx12 -WarmAllPSOWhenLaunch`
+- **Steam**：游戏库右键 **《Delta Force》→「属性」→「通用」→「启动选项」** 添加 `-dx12 -WarmAllPSOWhenLaunch`
+
+加好后重新打开《三角洲行动》，耐心等待**首次完整着色器预热**全部跑完即可。

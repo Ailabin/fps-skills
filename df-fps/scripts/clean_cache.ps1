@@ -271,6 +271,7 @@ if ($isDryRun) {
     }
     Write-Output ""
     Write-Output ("预览汇总：共 {0} 个文件，约 {1:N2} MB。当前未删除任何文件；确认清理请传 -ConfirmClean。" -f $previewCount, $previewMB)
+    Write-Output "提示：正式清理后请确认启动器已添加 -dx12 -WarmAllPSOWhenLaunch，并重新打开游戏完成着色器预热。"
     exit 0
 }
 
@@ -328,5 +329,11 @@ Write-Output ("  清理完成！共删除 {0} 个文件，累计释放约 {1:N2}
 if ($sumSkipped -gt 0) {
     Write-Output "  另有 $sumSkipped 个系统/驱动正在占用的文件已安全跳过（不影响游戏预热）。"
 }
-Write-Output "  下一步：重新打开《三角洲行动》，耐心等待首次完整着色器预热完成即可！"
+Write-Output ""
+Write-Output "  【必做下一步：添加完整预热启动指令 + 重新预热着色器】"
+Write-Output "  请先在启动器添加指令：-dx12 -WarmAllPSOWhenLaunch"
+Write-Output "    - 官方三角洲启动器：右上角「用户」->「设置」->「启动命令行」添加"
+Write-Output "    - WeGame          ：右下角「三个点(...)」->「助手设置」->「启动命令行」添加"
+Write-Output "    - Steam           ：游戏库右键 Delta Force ->「属性」->「通用」->「启动选项」添加"
+Write-Output "  添加完成后重新打开《三角洲行动》，耐心等待着色器重新完整预热完毕即可！"
 Write-Output "================================================================"
