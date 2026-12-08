@@ -282,12 +282,12 @@ if ($isVerifyOnly) {
         $st = Get-DirStats $g.PsoDir
         if ($st.MB -gt $bestMB) { $bestMB = $st.MB; $bestPath = $g.PsoDir }
         if ($st.Exists -and $st.Count -gt 0) {
-            $tag = if ($st.MB -ge 1000.0) {
-                "验收通过（>= 1 GB）"
+            $tag = if ($st.MB -gt 500.0) {
+                "大概率已完整预热（> 500 MB）"
             } elseif ($st.MB -gt 350.0) {
-                "大概率已预热（> 350 MB）"
+                "350–500 MB · 请结合预热过程判断"
             } else {
-                "警告：疑似未完整预热（<= 350 MB）"
+                "偏小提醒：疑似未完整预热（<= 350 MB）"
             }
             Write-Output ("  #{0} {1} -> {2} 个文件，约 {3:N2} MB  [{4}]" -f $idx, $g.PsoDir, $st.Count, $st.MB, $tag)
         } else {
@@ -297,21 +297,22 @@ if ($isVerifyOnly) {
     }
 
     Write-Output ""
-    if ($bestMB -ge 1000.0) {
-        $gb = [math]::Round($bestMB / 1024.0, 2)
-        Write-Output ("  >>> 验收结论：[通过] 检测到约 {0:N2} MB（约 {1:N2} GB）完整着色器缓存！" -f $bestMB, $gb)
-        Write-Output "      说明：国服官方启动器 / WeGame 实测完整预热通常约 1.5 GB，本次大概率已完整预热，可放心开玩。"
+    if ($bestMB -gt 500.0) {
+        $gbNote = if ($bestMB -ge 1024.0) { "（约 $([math]::Round($bestMB / 1024.0, 2)) GB）" } else { "" }
+        Write-Output ("  >>> 验收结论：[通过] 检测到约 {0:N2} MB{1} 着色器缓存（> 500 MB）！" -f $bestMB, $gbNote)
+        Write-Output "      说明：只要进游戏时预热进度条缓慢推进走满 100% 且缓存大于 500 MB，通常就没问题，放心开玩！"
+        Write-Output "      提示：-dx12 -WarmAllPSOWhenLaunch 启动命令行长期保留不用删，以后更新游戏/换驱动也会自动完整预热。"
     } elseif ($bestMB -gt 350.0) {
-        Write-Output ("  >>> 验收结论：[大概率已预热] 当前最高约 {0:N2} MB（> 350 MB）。" -f $bestMB)
-        Write-Output "      说明：已高于常见 275–300 MB 假预热线；实测国服官方 / WeGame 完整预热通常约 1.5 GB（Steam / 国际服体积可能略有差异）。"
-        Write-Output "            若游戏内预热进度条仍在运行，等跑满 100% 后可再回复「检查预热」复检。"
+        Write-Output ("  >>> 验收结论：[请结合预热过程判断] 当前最高约 {0:N2} MB（350–500 MB）。" -f $bestMB)
+        Write-Output "      说明：已高于常见 273–300 MB 假预热；不同显卡/画质/平台体积各异，如果你看到进游戏时预热进度条缓慢走满 100%，"
+        Write-Output "            大概率也已正常完成；若预热一闪而过或仍在编译中，可稍后再回复「检查预热」复检。"
     } else {
-        Write-Output ("  >>> 验收结论：[警告：疑似未完整预热！] 当前 PSOCache 最高仅 {0:N2} MB（<= 350 MB）！" -f $bestMB)
-        Write-Output "      说明：实测国服官方 / WeGame 偶发“表面预热完了但实际仅 ~275–300 MB（假预热）”，完整预热通常约 1.5 GB。"
+        Write-Output ("  >>> 验收结论：[偏小提醒：疑似未完整预热！] 当前 PSOCache 最高仅 {0:N2} MB（<= 350 MB）！" -f $bestMB)
+        Write-Output "      说明：实测偶发“表面预热完了但实际仅 ~273–300 MB（未完整编译）”，正常完整预热通常明显大于 500 MB。"
         Write-Output "      排查建议："
-        Write-Output "        1. 核对启动器命令行是否准确填写：-dx12 -WarmAllPSOWhenLaunch（注意空格与大小写）"
+        Write-Output "        1. 核对启动器命令行是否准确填写：-dx12 -WarmAllPSOWhenLaunch（长期保留不用删，注意空格与大小写）"
         Write-Output "        2. 若刚在游戏内点过「重新预热着色器」，需彻底关闭并重新启动游戏才会全量编译"
-        Write-Output "        3. 建议彻底退出游戏后重新执行清理（clean_cache.ps1 -ConfirmClean），再进游戏等进度条完整跑满 100%"
+        Write-Output "        3. 建议彻底退出游戏后重新执行清理（clean_cache.ps1 -ConfirmClean），再进游戏等进度条缓慢跑满 100%"
     }
     Write-Output "================================================================"
     Write-Output "  [安全提示] -VerifyWarmup 为纯只读验收模式，未删除任何文件。"
@@ -404,7 +405,7 @@ Write-Output "    - WeGame          ：右下角「三个点(...)」->「助手�
 Write-Output "    - Steam           ：游戏库右键 Delta Force ->「属性」->「通用」->「启动选项」添加"
 Write-Output "  添加完成后重新打开《三角洲行动》，耐心等待着色器重新完整预热跑满 100%！"
 Write-Output ""
-Write-Output "  【防 300MB 假预热：预热完记得验收！】"
-Write-Output "  实测国服官方 / WeGame 偶发表面预热完实际仅 ~275–300 MB，完整预热通常约 1.5 GB（> 350 MB 大概率成功）。"
-Write-Output "  预热结束后，在对话框回复「检查预热」（或运行 clean_cache.ps1 -VerifyWarmup）即可自动验收！"
+Write-Output "  【防假预热：预热完记得验收 + 启动参数长期保留不用删！】"
+Write-Output "  判断完整预热看两点：① 进游戏预热进度条缓慢走满 100%；② 缓存通常 > 500 MB（不同显卡/画质/平台体积各异，不必强求 1.5 GB）。"
+Write-Output "  预热结束后，在对话框回复「检查预热」（或运行 clean_cache.ps1 -VerifyWarmup）即可只读验收；启动命令行不用删！"
 Write-Output "================================================================"

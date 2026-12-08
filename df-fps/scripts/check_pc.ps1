@@ -312,9 +312,9 @@ if ($realGpuName) {
         $usedGB = [math]::Round($vramUsedMiB / 1024, 1)
         Write-Output "  显存状态：总显存 $totGB GB | 当前桌面已用 $usedGB GB | 当前空闲 $freeGB GB"
         if ($totGB -le 8.5) {
-            Write-Output "  显存与模式建议：不搞 8G 一刀切——打「烽火地带」只要进游戏后显存余量 >= 1GB（必要时降一档纹理）照样可开 ReBAR v2；主玩「全面战场」或局内余量不足 1GB 建议关闭 ReBAR v2。"
+            Write-Output "  显存与模式建议：不搞 8G 一刀切——ReBAR 本身不同游戏/场景收益各异（NVIDIA App 默认用自动白名单，部分场景监控可能略多占几百兆显存映射）。打「烽火地带」显存宽裕可放心开；若打「全面战场」或显存快吃满时开完反而顿卡掉帧，先降纹理或 30 秒关回自动/禁用对比，哪个顺用哪个。"
         } else {
-            Write-Output "  显存与模式建议：总显存充裕，打「烽火地带」建议开启 ReBAR v2；主玩「全面战场」仍建议关闭 ReBAR v2 以防大地图特效堆满引起波动。"
+            Write-Output "  显存与模式建议：总显存充裕，打「烽火地带」建议开启 ReBAR v2；打「全面战场」若出现顿卡波动可 30 秒关回自动/禁用对比，哪个顺用哪个（完整预热照常保留）。"
         }
     }
     Write-Output "  DLSS / DLAA 建议：切勿无脑开 DLAA（100% 原生分辨率折损帧数大），建议先从游戏内「DLSS 均衡档」起步，不够清晰加质量档，帧数不够切性能档。"
@@ -545,13 +545,13 @@ if ($foundGames.Count -eq 0) {
         $src = ($g.Sources -join ' + ')
         if ($st.Exists -and $st.Count -gt 0) {
             Write-Output ("      #{0} [{1}] {2} -> {3} 个文件，约 {4:N2} MB" -f $idx, $src, $g.PsoDir, $st.Count, $st.MB)
-            if ($st.MB -ge 1000.0) {
-                $gb = [math]::Round($st.MB / 1024.0, 2)
-                Write-Output ("         预热状态：[验收参考通过] 约 {0:N2} GB（>= 1 GB），国服官方/WeGame 实测完整预热通常约 1.5 GB。" -f $gb)
+            if ($st.MB -gt 500.0) {
+                $gbNote = if ($st.MB -ge 1024.0) { "（约 $([math]::Round($st.MB / 1024.0, 2)) GB）" } else { "" }
+                Write-Output ("         预热状态：[参考通过] 约 {0:N2} MB{1}（> 500 MB），只要进游戏时预热进度条缓慢走满 100% 通常就没问题（不同显卡/画质/平台体积各异）。" -f $st.MB, $gbNote)
             } elseif ($st.MB -gt 350.0) {
-                Write-Output "         预热状态：[大概率已预热] > 350 MB（高于常见 275–300 MB 假预热线；国服官方/WeGame 完整通常约 1.5 GB，Steam/国际服体积可能略有差异）。"
+                Write-Output "         预热状态：[请结合预热过程判断] 350–500 MB（高于常见 273–300 MB 假预热；若亲眼看到进度条缓慢走满 100% 大概率也已正常，若一闪而过建议重清复检）。"
             } else {
-                Write-Output ("         预热状态：[警告：疑似未完整预热！] 仅 {0:N2} MB（<= 350 MB）！实测国服官方/WeGame 约 275–300 MB 常为假预热（完整约 1.5 GB），请确认启动器已加 -dx12 -WarmAllPSOWhenLaunch 并重新清理预热！" -f $st.MB)
+                Write-Output ("         预热状态：[偏小提醒：疑似未完整预热！] 仅 {0:N2} MB（<= 350 MB）！若预热一闪而过，请核对启动器已加 -dx12 -WarmAllPSOWhenLaunch（长期保留不用删）并重清跑满 100%！" -f $st.MB)
             }
             $totalMB += $st.MB; $totalFiles += $st.Count
         } else {
