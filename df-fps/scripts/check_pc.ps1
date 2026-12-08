@@ -318,6 +318,18 @@ if ($realGpuName) {
         }
     }
     Write-Output "  DLSS / DLAA 建议：切勿无脑开 DLAA（100% 原生分辨率折损帧数大），建议先从游戏内「DLSS 均衡档」起步，不够清晰加质量档，帧数不够切性能档。"
+
+    # NVIDIA 控制面板安装状态检测（高频问题：DDU 装完新版 DCH 驱动后桌面右键找不到控制面板）
+    $nvcpStore = $null
+    try { $nvcpStore = Get-AppxPackage -Name 'NVIDIACorp.NVIDIAControlPanel' -ErrorAction SilentlyContinue | Select-Object -First 1 } catch {}
+    $nvcpClassic = (Test-Path -LiteralPath (Join-Path $env:ProgramFiles 'NVIDIA Corporation\Control Panel Client\nvcplui.exe') -PathType Leaf)
+    if ($nvcpStore) {
+        Write-Output "  NVIDIA 控制面板：[已安装] Microsoft Store 版 (v$($nvcpStore.Version))，桌面右键可正常调出。"
+    } elseif ($nvcpClassic) {
+        Write-Output "  NVIDIA 控制面板：[已安装] 传统桌面版。"
+    } else {
+        Write-Output "  NVIDIA 控制面板：[未检测到] 若桌面右键没有「NVIDIA 控制面板」，可直接打开 Windows 微软商店（Microsoft Store）免费搜索下载 `"NVIDIA Control Panel`" 即可恢复（日常调 ReBAR v2 和全局电源/缓存设置用 NVIDIA App 也可完成）。"
+    }
 } else {
     $otherNames = ($wmiGpus | ForEach-Object { $_.Name }) -join ', '
     Write-Output "  检测到显卡：$otherNames"
@@ -533,9 +545,17 @@ if ($foundGames.Count -eq 0) {
         $src = ($g.Sources -join ' + ')
         if ($st.Exists -and $st.Count -gt 0) {
             Write-Output ("      #{0} [{1}] {2} -> {3} 个文件，约 {4:N2} MB" -f $idx, $src, $g.PsoDir, $st.Count, $st.MB)
+            if ($st.MB -ge 1000.0) {
+                $gb = [math]::Round($st.MB / 1024.0, 2)
+                Write-Output ("         预热状态：[验收参考通过] 约 {0:N2} GB（>= 1 GB），国服官方/WeGame 实测完整预热通常约 1.5 GB。" -f $gb)
+            } elseif ($st.MB -gt 350.0) {
+                Write-Output "         预热状态：[大概率已预热] > 350 MB（高于常见 275–300 MB 假预热线；国服官方/WeGame 完整通常约 1.5 GB，Steam/国际服体积可能略有差异）。"
+            } else {
+                Write-Output ("         预热状态：[警告：疑似未完整预热！] 仅 {0:N2} MB（<= 350 MB）！实测国服官方/WeGame 约 275–300 MB 常为假预热（完整约 1.5 GB），请确认启动器已加 -dx12 -WarmAllPSOWhenLaunch 并重新清理预热！" -f $st.MB)
+            }
             $totalMB += $st.MB; $totalFiles += $st.Count
         } else {
-            Write-Output ("      #{0} [{1}] {2} -> 当前为空/不存在" -f $idx, $src, $g.PsoDir)
+            Write-Output ("      #{0} [{1}] {2} -> 当前为空/不存在（尚未生成预热缓存）" -f $idx, $src, $g.PsoDir)
         }
         $idx++
     }

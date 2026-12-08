@@ -1,28 +1,33 @@
 ﻿<#
 .SYNOPSIS
-  《三角洲行动》4 处着色器缓存安全白名单清理脚本（必须显式传 -ConfirmClean 才会删除）。
+  《三角洲行动》4 处着色器缓存安全白名单清理 & 预热结果验收脚本（必须显式传 -ConfirmClean 才会删除；-VerifyWarmup 为纯只读验收）。
 .DESCRIPTION
   严格白名单规则：
   1. 游戏 PSOCache：路径规范化后末尾必须严格匹配 \DeltaForce\Saved\PSOCache（禁止包含 .. 或指向其他目录）
   2. 系统 3 处缓存：仅清理 %LOCALAPPDATA%\D3DSCache、%LOCALAPPDATA%\NVIDIA\DXCache、
      %USERPROFILE%\AppData\LocalLow\NVIDIA\DXCache 内部文件与空子目录，保留根目录本身。
-  3. 默认安全模式：未传 -ConfirmClean 或传入 -DryRun 时，仅输出将清理清单，绝不删除任何文件。
+  3. 默认安全模式：未传 -ConfirmClean 或传入 -DryRun / -VerifyWarmup 时，绝不删除任何文件。
 .EXAMPLE
   # 预览模式（不删文件）
   powershell -NoProfile -ExecutionPolicy Bypass -File ".\clean_cache.ps1" -DryRun
   # 确认执行清理
   powershell -NoProfile -ExecutionPolicy Bypass -File ".\clean_cache.ps1" -ConfirmClean
+  # 预热完成后纯只读验收 PSOCache 体积（防 300MB 假预热）
+  powershell -NoProfile -ExecutionPolicy Bypass -File ".\clean_cache.ps1" -VerifyWarmup
 #>
 param(
     [switch]$ConfirmClean,
     [switch]$DryRun,
+    [switch]$VerifyWarmup,
     [string]$CustomPath = ""
 )
 
 $ErrorActionPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 
-$isDryRun = ($DryRun -or (-not $ConfirmClean))
+# 安全优先：-VerifyWarmup 强制纯只读，绝不执行删除
+$isVerifyOnly = [bool]$VerifyWarmup
+$isDryRun = ($isVerifyOnly -or $DryRun -or (-not $ConfirmClean))
 
 function Normalize-Path([string]$p) {
     if ([string]::IsNullOrWhiteSpace($p)) { return $null }
@@ -68,8 +73,10 @@ function Clear-FolderContents([string]$dirPath) {
 }
 
 Write-Output "================================================================"
-Write-Output "  《三角洲行动》df-fps 4 处着色器缓存白名单清理工具"
-if ($isDryRun) {
+Write-Output "  《三角洲行动》df-fps 4 处着色器缓存白名单清理与预热验收工具"
+if ($isVerifyOnly) {
+    Write-Output "  运行模式：[纯只读预热验收 VerifyWarmup] 绝不删除任何文件"
+} elseif ($isDryRun) {
     Write-Output "  运行模式：[安全预览 DryRun] 未传 -ConfirmClean，绝不删除任何文件"
 } else {
     Write-Output "  运行模式：[已确认清理] 仅操作严格白名单内的 4 类着色器缓存"
@@ -80,8 +87,12 @@ Write-Output "================================================================"
 $procs = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '(?i)DeltaForce|delta_force_launcher' })
 if ($procs.Count -gt 0) {
     $pDesc = ($procs | ForEach-Object { "$($_.ProcessName)(PID=$($_.Id))" }) -join ', '
-    Write-Output "[警告] 检测到游戏或启动器仍在运行：$pDesc"
-    Write-Output "       占用中的缓存文件会被安全跳过，建议关闭游戏后重跑以获得最彻底效果。"
+    if ($isVerifyOnly) {
+        Write-Output "[提示] 检测到游戏或启动器运行中：$pDesc（若仍在跑着色器预热进度条，建议等 100% 完成后再复检）"
+    } else {
+        Write-Output "[警告] 检测到游戏或启动器仍在运行：$pDesc"
+        Write-Output "       占用中的缓存文件会被安全跳过，建议关闭游戏后重跑以获得最彻底效果。"
+    }
 }
 
 # 1. 定位有效 DeltaForce\Saved\PSOCache
@@ -252,6 +263,62 @@ $userCaches = @(
     @{ Name = 'NVIDIA 旧版残留 (LocalLow\DXCache)'; Path = (Normalize-Path (Join-Path $env:USERPROFILE 'AppData\LocalLow\NVIDIA\DXCache')) }
 )
 
+if ($isVerifyOnly) {
+    Write-Output "================================================================"
+    Write-Output ("  《三角洲行动》着色器预热结果验收（纯只读·防 300MB 假预热）")
+    Write-Output ("  检测时间：{0}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'))
+    Write-Output "================================================================"
+    if ($foundGames.Count -eq 0) {
+        Write-Output "  [未找到] 未自动定位到《三角洲行动》安装目录（可传入 -CustomPath `"游戏目录`" 重新验收）。"
+        Write-Output "================================================================"
+        exit 0
+    }
+
+    $idx = 1
+    $bestMB = 0.0
+    $bestPath = ''
+    foreach ($kv in ($foundGames.GetEnumerator() | Sort-Object Name)) {
+        $g = $kv.Value
+        $st = Get-DirStats $g.PsoDir
+        if ($st.MB -gt $bestMB) { $bestMB = $st.MB; $bestPath = $g.PsoDir }
+        if ($st.Exists -and $st.Count -gt 0) {
+            $tag = if ($st.MB -ge 1000.0) {
+                "验收通过（>= 1 GB）"
+            } elseif ($st.MB -gt 350.0) {
+                "大概率已预热（> 350 MB）"
+            } else {
+                "警告：疑似未完整预热（<= 350 MB）"
+            }
+            Write-Output ("  #{0} {1} -> {2} 个文件，约 {3:N2} MB  [{4}]" -f $idx, $g.PsoDir, $st.Count, $st.MB, $tag)
+        } else {
+            Write-Output ("  #{0} {1} -> 当前为空/不存在（0 MB）  [尚未生成预热缓存]" -f $idx, $g.PsoDir)
+        }
+        $idx++
+    }
+
+    Write-Output ""
+    if ($bestMB -ge 1000.0) {
+        $gb = [math]::Round($bestMB / 1024.0, 2)
+        Write-Output ("  >>> 验收结论：[通过] 检测到约 {0:N2} MB（约 {1:N2} GB）完整着色器缓存！" -f $bestMB, $gb)
+        Write-Output "      说明：国服官方启动器 / WeGame 实测完整预热通常约 1.5 GB，本次大概率已完整预热，可放心开玩。"
+    } elseif ($bestMB -gt 350.0) {
+        Write-Output ("  >>> 验收结论：[大概率已预热] 当前最高约 {0:N2} MB（> 350 MB）。" -f $bestMB)
+        Write-Output "      说明：已高于常见 275–300 MB 假预热线；实测国服官方 / WeGame 完整预热通常约 1.5 GB（Steam / 国际服体积可能略有差异）。"
+        Write-Output "            若游戏内预热进度条仍在运行，等跑满 100% 后可再回复「检查预热」复检。"
+    } else {
+        Write-Output ("  >>> 验收结论：[警告：疑似未完整预热！] 当前 PSOCache 最高仅 {0:N2} MB（<= 350 MB）！" -f $bestMB)
+        Write-Output "      说明：实测国服官方 / WeGame 偶发“表面预热完了但实际仅 ~275–300 MB（假预热）”，完整预热通常约 1.5 GB。"
+        Write-Output "      排查建议："
+        Write-Output "        1. 核对启动器命令行是否准确填写：-dx12 -WarmAllPSOWhenLaunch（注意空格与大小写）"
+        Write-Output "        2. 若刚在游戏内点过「重新预热着色器」，需彻底关闭并重新启动游戏才会全量编译"
+        Write-Output "        3. 建议彻底退出游戏后重新执行清理（clean_cache.ps1 -ConfirmClean），再进游戏等进度条完整跑满 100%"
+    }
+    Write-Output "================================================================"
+    Write-Output "  [安全提示] -VerifyWarmup 为纯只读验收模式，未删除任何文件。"
+    Write-Output "================================================================"
+    exit 0
+}
+
 if ($isDryRun) {
     $previewMB = 0.0
     $previewCount = 0
@@ -335,5 +402,9 @@ Write-Output "  请先在启动器添加指令：-dx12 -WarmAllPSOWhenLaunch"
 Write-Output "    - 官方三角洲启动器：右上角「用户」->「设置」->「启动命令行」添加"
 Write-Output "    - WeGame          ：右下角「三个点(...)」->「助手设置」->「启动命令行」添加"
 Write-Output "    - Steam           ：游戏库右键 Delta Force ->「属性」->「通用」->「启动选项」添加"
-Write-Output "  添加完成后重新打开《三角洲行动》，耐心等待着色器重新完整预热完毕即可！"
+Write-Output "  添加完成后重新打开《三角洲行动》，耐心等待着色器重新完整预热跑满 100%！"
+Write-Output ""
+Write-Output "  【防 300MB 假预热：预热完记得验收！】"
+Write-Output "  实测国服官方 / WeGame 偶发表面预热完实际仅 ~275–300 MB，完整预热通常约 1.5 GB（> 350 MB 大概率成功）。"
+Write-Output "  预热结束后，在对话框回复「检查预热」（或运行 clean_cache.ps1 -VerifyWarmup）即可自动验收！"
 Write-Output "================================================================"
